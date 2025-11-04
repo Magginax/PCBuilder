@@ -1,0 +1,342 @@
+namespace PCBuilder;
+
+public partial class Form1 : Form
+{
+    private ComponentService ai;
+
+    // Uložené komponenty
+    private CPU? cpu = null;
+    private Motherboard? motherboard = null;
+    private List<RAM> rams = new List<RAM>();
+    private List<GPU> gpus = new List<GPU>();
+    private PSU? psu = null;
+    private List<Storage> storages = new List<Storage>();
+
+    public Form1()
+    {
+        InitializeComponent();
+        ai = new ComponentService();
+    }
+
+    public async void button1_Click(object sender, EventArgs e)
+    {
+        string url = textBox1.Text; // URL z textboxu
+
+        // Zkontrolujeme, zda je vybrán typ komponenty
+        string componentType = GetSelectedComponentType();
+        if (string.IsNullOrEmpty(componentType))
+        {
+            MessageBox.Show("Prosím vyberte typ komponenty!", "Chyba", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        // Zakážeme tlačítko během načítání
+        button1.Enabled = false;
+
+        try
+        {
+            Console.WriteLine($"\n=== Načítání komponenty: {componentType} ===");
+            Console.WriteLine($"URL: {url}");
+
+            // Získáme parametry i debug informace pomocí Selenium
+            var (parameters, debugInfo) = await ai.GetParametersFromUrlWithSelenium(url);
+
+            // Vypíšeme debug informace do konzole
+            Console.WriteLine(debugInfo);
+
+            // Uložíme komponentu podle typu
+            if (parameters.Count > 0)
+            {
+                SaveComponent(componentType, parameters, url);
+
+                Console.WriteLine($"\n✓ Úspěšně uloženo {parameters.Count} parametrů jako: {componentType}");
+
+                // Aktualizujeme zobrazení uložených komponent
+                UpdateComponentsDisplay();
+            }
+            else
+            {
+                Console.WriteLine("✗ Žádné parametry nenalezeny");
+                MessageBox.Show("Žádné parametry nenalezeny", "Chyba", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"\n✗ CHYBA: {ex.Message}");
+            Console.WriteLine($"Stack trace: {ex.StackTrace}");
+            MessageBox.Show($"Chyba při načítání: {ex.Message}", "Chyba", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            // Znovu povolíme tlačítko
+            button1.Enabled = true;
+        }
+    }
+
+    private string GetSelectedComponentType()
+    {
+        if (radioButton1.Checked) return "Základní deska";
+        if (radioButton2.Checked) return "Procesor";
+        if (radioButton3.Checked) return "Zdroj";
+        if (radioButton4.Checked) return "Grafická karta";
+        if (radioButton5.Checked) return "Operační paměť";
+        if (radioButton6.Checked) return "Uložiště";
+        if (radioButton7.Checked) return "Chladič procesoru";
+        if (radioButton8.Checked) return "Skříň";
+        return "";
+    }
+
+    private void SaveComponent(string componentType, Dictionary<string, string> parameters, string url)
+    {
+        // Získáme název produktu z URL nebo parametrů
+        string productName = url.Split('/').LastOrDefault() ?? "Neznámý produkt";
+
+        switch (componentType)
+        {
+            case "Procesor":
+                if (cpu != null)
+                {
+                    var result = MessageBox.Show(
+                        $"Procesor je již uložen: {cpu.Name}\n\nChcete jej přepsat?",
+                        "Komponenta již existuje",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+                    if (result == DialogResult.No)
+                        return;
+                }
+                cpu = ai.ParseCPU(parameters, productName);
+                break;
+
+            case "Základní deska":
+                if (motherboard != null)
+                {
+                    var result = MessageBox.Show(
+                        $"Základní deska je již uložena: {motherboard.Name}\n\nChcete ji přepsat?",
+                        "Komponenta již existuje",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+                    if (result == DialogResult.No)
+                        return;
+                }
+                motherboard = ai.ParseMotherboard(parameters, productName);
+                break;
+
+            case "Operační paměť":
+                if (rams.Count > 0)
+                {
+                    string ramList = string.Join("\n", rams.Select((r, i) => $"{i + 1}. {r.Name}"));
+                    var result = MessageBox.Show(
+                        $"Operační paměť je již uložena:\n{ramList}\n\nChcete přepsat nebo přidat další RAM?",
+                        "Komponenta již existuje",
+                        MessageBoxButtons.YesNoCancel,
+                        MessageBoxIcon.Question);
+
+                    if (result == DialogResult.Cancel)
+                        return;
+
+                    if (result == DialogResult.Yes) // Přepsat vše
+                    {
+                        rams.Clear();
+                    }
+                    // DialogResult.No znamená přidat další
+                }
+                rams.Add(ai.ParseRAM(parameters, productName));
+                Console.WriteLine($"Celkem RAM: {rams.Count}");
+                break;
+
+            case "Grafická karta":
+                if (gpus.Count > 0)
+                {
+                    string gpuList = string.Join("\n", gpus.Select((g, i) => $"{i + 1}. {g.Name}"));
+                    var result = MessageBox.Show(
+                        $"Grafické karty jsou již uloženy:\n{gpuList}\n\nChcete přepsat nebo přidat další GPU?",
+                        "Komponenta již existuje",
+                        MessageBoxButtons.YesNoCancel,
+                        MessageBoxIcon.Question);
+
+                    if (result == DialogResult.Cancel)
+                        return;
+
+                    if (result == DialogResult.Yes) // Přepsat vše
+                    {
+                        gpus.Clear();
+                    }
+                    // DialogResult.No znamená přidat další
+                }
+                gpus.Add(ai.ParseGPU(parameters, productName));
+                Console.WriteLine($"Celkem GPU: {gpus.Count}");
+                break;
+
+            case "Zdroj":
+                if (psu != null)
+                {
+                    var result = MessageBox.Show(
+                        $"Zdroj je již uložen: {psu.Name}\n\nChcete jej přepsat?",
+                        "Komponenta již existuje",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+                    if (result == DialogResult.No)
+                        return;
+                }
+                psu = ai.ParsePSU(parameters, productName);
+                break;
+
+            case "Uložiště":
+                if (storages.Count > 0)
+                {
+                    string storageList = string.Join("\n", storages.Select((s, i) => $"{i + 1}. {s.Name}"));
+                    var result = MessageBox.Show(
+                        $"Úložiště je již uloženo:\n{storageList}\n\nChcete přepsat nebo přidat další disk?",
+                        "Komponenta již existuje",
+                        MessageBoxButtons.YesNoCancel,
+                        MessageBoxIcon.Question);
+
+                    if (result == DialogResult.Cancel)
+                        return;
+
+                    if (result == DialogResult.Yes) // Přepsat vše
+                    {
+                        storages.Clear();
+                    }
+                    // DialogResult.No znamená přidat další
+                }
+                storages.Add(ai.ParseStorage(parameters, productName));
+                Console.WriteLine($"Celkem úložišť: {storages.Count}");
+                break;
+        }
+    }
+
+    private void UpdateComponentsDisplay()
+    {
+        // Vyprázdníme tableLayoutPanel
+        tableLayoutPanel1.Controls.Clear();
+        tableLayoutPanel1.RowStyles.Clear();
+        tableLayoutPanel1.RowCount = 0;
+
+        int row = 0;
+
+        // Přidáme řádky pro každou uloženou komponentu s jejími parametry
+        if (cpu != null)
+        {
+            AddComponentWithParameters("CPU", cpu.Name, cpu.Parameters, ref row);
+        }
+        if (motherboard != null)
+        {
+            AddComponentWithParameters("Základní deska", motherboard.Name, motherboard.Parameters, ref row);
+        }
+        for (int i = 0; i < rams.Count; i++)
+        {
+            AddComponentWithParameters($"RAM #{i + 1}", rams[i].Name, rams[i].Parameters, ref row);
+        }
+        for (int i = 0; i < gpus.Count; i++)
+        {
+            AddComponentWithParameters($"GPU #{i + 1}", gpus[i].Name, gpus[i].Parameters, ref row);
+        }
+        if (psu != null)
+        {
+            AddComponentWithParameters("Zdroj", psu.Name, psu.Parameters, ref row);
+        }
+        for (int i = 0; i < storages.Count; i++)
+        {
+            AddComponentWithParameters($"Úložiště #{i + 1}", storages[i].Name, storages[i].Parameters, ref row);
+        }
+
+        tableLayoutPanel1.RowCount = row;
+    }
+
+    private void AddComponentWithParameters(string type, string name, Dictionary<string, string> parameters, ref int row)
+    {
+        // Přidáme hlavičku komponenty
+        tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var labelType = new Label
+        {
+            Text = type + ":",
+            AutoSize = true,
+            Font = new Font(Font, FontStyle.Bold),
+            Margin = new Padding(0, 10, 0, 5)
+        };
+
+        var labelName = new Label
+        {
+            Text = name,
+            AutoSize = true,
+            Font = new Font(Font, FontStyle.Bold),
+            Margin = new Padding(0, 10, 0, 5)
+        };
+
+        tableLayoutPanel1.Controls.Add(labelType, 0, row);
+        tableLayoutPanel1.Controls.Add(labelName, 1, row);
+        row++;
+
+        // Přidáme všechny parametry
+        foreach (var param in parameters)
+        {
+            tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var labelParamName = new Label
+            {
+                Text = "  " + param.Key + ":",
+                AutoSize = true,
+                ForeColor = Color.Gray,
+                Margin = new Padding(10, 2, 0, 2)
+            };
+
+            var labelParamValue = new Label
+            {
+                Text = param.Value,
+                AutoSize = true,
+                Margin = new Padding(0, 2, 0, 2)
+            };
+
+            tableLayoutPanel1.Controls.Add(labelParamName, 0, row);
+            tableLayoutPanel1.Controls.Add(labelParamValue, 1, row);
+            row++;
+        }
+    }
+
+    public void CheckCompatibilityButton_Click(object sender, EventArgs e)
+    {
+        var result = ai.CheckCompatibility(cpu, motherboard, rams, gpus, psu);
+
+        string message = result.Summary + "\n\n";
+
+        if (result.Errors.Count > 0)
+        {
+            message += "CHYBY:\n";
+            foreach (var error in result.Errors)
+            {
+                message += "• " + error + "\n";
+            }
+            message += "\n";
+        }
+
+        if (result.Warnings.Count > 0)
+        {
+            message += "VAROVÁNÍ:\n";
+            foreach (var warning in result.Warnings)
+            {
+                message += "• " + warning + "\n";
+            }
+        }
+
+        if (result.Errors.Count == 0 && result.Warnings.Count == 0)
+        {
+            message += "Všechny komponenty jsou plně kompatibilní!";
+        }
+
+        MessageBox.Show(message, "Výsledek kontroly kompatibility",
+            MessageBoxButtons.OK,
+            result.IsCompatible ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+    }
+
+    private void Form1_Load(object sender, EventArgs e)
+    {
+        label3.Text =
+            "Tento program vám pomůže ověřit, zda jsou vybrané PC komponenty vzájemně kompatibilní.\n" +
+            "Jak na to? Stačí vložit URL komponenty z alza.cz, program automaticky načte její parametry.\n" +
+            "Poté můžete zkontrolovat, jestli spolu jednotlivé komponenty opravdu fungují.\n" +
+            "Například zadáte URL procesoru s paticí AMD5 a URL základní desky s paticí AMD5 – program vám potvrdí, že jsou kompatibilní.";
+    }
+}
+
