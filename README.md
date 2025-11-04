@@ -175,6 +175,30 @@ Tento projekt je vytvořen pro vzdělávací účely.
 
 Jakub
 
+---
+
+## Nedávné vylepšení (2025-11-04)
+
+### Zlepšení kvality kódu
+- ✅ **Opraveno pojmenování**: Proměnná `ai` přejmenována na `_componentService` (AI technologie není použita)
+- ✅ **Opraveno async/await**: Správná implementace async event handlerů
+- ✅ **Odstraněn duplicitní kód**: Metoda `ParseInt` byla v projektu duplicitně
+- ✅ **Přidána validace vstupu**: Kontrola URL adres a podporovaných e-shopů
+- ✅ **Přidán timeout pro Selenium**: 30 sekund pro načtení stránky
+
+### Dokumentace
+- ✅ **XML dokumentační komentáře** přidány ke všem veřejným metodám a třídám
+- ✅ **Vytvořena komplexní dokumentace** projektu (viz PROJECT_REVIEW.md)
+
+### Bezpečnost
+- ✅ **Validace URL**: Kontrola formátu a whitelistu podporovaných domén
+- ✅ **Lepší error handling**: Uživatelsky přívětivé chybové hlášky
+
+### Více informací
+Detailní přehled všech vylepšení a doporučení naleznete v souboru `PROJECT_REVIEW.md`.
+
+---
+
 ## Poznámky pro vývojáře
 
 ### Přidání nového typu komponenty

@@ -2,6 +2,11 @@ using OpenQA.Selenium;
 using OpenQA.Selenium.Chrome;
 using System.Text.Json;
 
+namespace PCBuilder;
+
+/// <summary>
+/// Služba pro načítání parametrů PC komponent z webových stránek a kontrolu jejich kompatibility
+/// </summary>
 public class ComponentService
 {
     // Konstanty pro kalkulaci výkonu zdroje
@@ -9,8 +14,13 @@ public class ComponentService
     private const int BASE_SYSTEM_POWER_WITHOUT_GPU = 100; // Wattů pro systém bez GPU (MB, RAM, disky, atd.)
     private const double PSU_SAFETY_MARGIN = 1.1; // 10% bezpečnostní rezerva nad požadovaným výkonem
     private const int PAGE_LOAD_DELAY_MS = 3000; // Čekání na načtení JavaScript v milisekundách
+    private const int SELENIUM_TIMEOUT_SECONDS = 30; // Maximální čas pro načtení stránky
 
-    // Nová metoda používající Selenium pro automatické stažení HTML
+    /// <summary>
+    /// Načte parametry komponenty z URL pomocí Selenium WebDriver (zvládá JavaScript)
+    /// </summary>
+    /// <param name="url">URL adresa produktu</param>
+    /// <returns>Tuple obsahující Dictionary parametrů a debug informace</returns>
     public async Task<(Dictionary<string, string> parameters, string debugInfo)> GetParametersFromUrlWithSelenium(string url)
     {
         var parameters = new Dictionary<string, string>();
@@ -37,8 +47,9 @@ public class ComponentService
             options.AddExcludedArgument("enable-automation");
             options.AddAdditionalOption("useAutomationExtension", false);
 
-            // Vytvoření WebDriver
+            // Vytvoření WebDriver s timeoutem
             driver = new ChromeDriver(options);
+            driver.Manage().Timeouts().PageLoad = TimeSpan.FromSeconds(SELENIUM_TIMEOUT_SECONDS);
 
             // Skrytí webdriver vlastnosti
             driver.ExecuteScript("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})");
@@ -133,7 +144,11 @@ public class ComponentService
         return (parameters, debugInfo);
     }
 
-    // Původní metoda s HttpClient (zachována jako fallback)
+    /// <summary>
+    /// Načte parametry komponenty z URL pomocí HttpClient (nefunguje pro stránky vyžadující JavaScript)
+    /// </summary>
+    /// <param name="url">URL adresa produktu</param>
+    /// <returns>Tuple obsahující Dictionary parametrů a debug informace</returns>
     public async Task<(Dictionary<string, string> parameters, string debugInfo)> GetParametersFromUrl(string url)
     {
         var parameters = new Dictionary<string, string>();
@@ -244,8 +259,16 @@ public class ComponentService
         return (parameters, debugInfo);
     }
 
-    // Kontrola kompatibility PC komponent
-    public CompatibilityResult CheckCompatibility(CPU cpu, Motherboard motherboard, List<RAM> rams, List<GPU> gpus, PSU psu)
+    /// <summary>
+    /// Provede kontrolu kompatibility mezi vybranými PC komponentami
+    /// </summary>
+    /// <param name="cpu">Procesor (může být null)</param>
+    /// <param name="motherboard">Základní deska (může být null)</param>
+    /// <param name="rams">Seznam operačních pamětí</param>
+    /// <param name="gpus">Seznam grafických karet</param>
+    /// <param name="psu">Zdroj (může být null)</param>
+    /// <returns>Výsledek kontroly kompatibility obsahující chyby a varování</returns>
+    public CompatibilityResult CheckCompatibility(CPU? cpu, Motherboard? motherboard, List<RAM> rams, List<GPU> gpus, PSU? psu)
     {
         var result = new CompatibilityResult();
 
@@ -484,7 +507,12 @@ public class ComponentService
         return result;
     }
 
-    // Pomocná metoda pro parsování parametrů z Dictionary do komponentových tříd
+    /// <summary>
+    /// Parsuje parametry procesoru z Dictionary do objektu CPU
+    /// </summary>
+    /// <param name="parameters">Dictionary s parametry načtenými z webu</param>
+    /// <param name="name">Název komponenty</param>
+    /// <returns>Objekt CPU s naparsovanými parametry</returns>
     public CPU ParseCPU(Dictionary<string, string> parameters, string name = "")
     {
         var cpu = new CPU { Name = name, Parameters = parameters };
@@ -492,16 +520,19 @@ public class ComponentService
         // Parsování specifických parametrů - klíče z Alza.cz
         if (parameters.ContainsKey("Patice")) cpu.Socket = parameters["Patice"];
         if (parameters.ContainsKey("Socket")) cpu.Socket = parameters["Socket"];
-        if (parameters.ContainsKey("TDP")) cpu.TDP = ParseInt(parameters["TDP"]);
-        if (parameters.ContainsKey("Příkon procesoru")) cpu.TDP = ParseInt(parameters["Příkon procesoru"]);
+        if (parameters.ContainsKey("TDP")) cpu.TDP = Utilities.ParseInt(parameters["TDP"]);
+        if (parameters.ContainsKey("Příkon procesoru")) cpu.TDP = Utilities.ParseInt(parameters["Příkon procesoru"]);
         if (parameters.ContainsKey("Typ paměti")) cpu.MemoryType = parameters["Typ paměti"];
-        if (parameters.ContainsKey("Maximální frekvence paměti")) cpu.MaxMemorySpeed = ParseInt(parameters["Maximální frekvence paměti"]);
-        if (parameters.ContainsKey("Maximální velikost paměti")) cpu.MaxMemoryCapacity = ParseInt(parameters["Maximální velikost paměti"]);
+        if (parameters.ContainsKey("Maximální frekvence paměti")) cpu.MaxMemorySpeed = Utilities.ParseInt(parameters["Maximální frekvence paměti"]);
+        if (parameters.ContainsKey("Maximální velikost paměti")) cpu.MaxMemoryCapacity = Utilities.ParseInt(parameters["Maximální velikost paměti"]);
 
         Console.WriteLine($"[ParseCPU] Socket: {cpu.Socket}, TDP: {cpu.TDP}W, Memory: {cpu.MemoryType}");
         return cpu;
     }
 
+    /// <summary>
+    /// Parsuje parametry základní desky z Dictionary do objektu Motherboard
+    /// </summary>
     public Motherboard ParseMotherboard(Dictionary<string, string> parameters, string name = "")
     {
         var mb = new Motherboard { Name = name, Parameters = parameters };
@@ -512,52 +543,58 @@ public class ComponentService
         if (parameters.ContainsKey("Form factor")) mb.FormFactor = parameters["Form factor"];
         if (parameters.ContainsKey("Provedení")) mb.FormFactor = parameters["Provedení"];
         if (parameters.ContainsKey("Typ paměti")) mb.MemoryType = parameters["Typ paměti"];
-        if (parameters.ContainsKey("Počet slotů")) mb.MemorySlots = ParseInt(parameters["Počet slotů"]);
-        if (parameters.ContainsKey("Počet slotů RAM")) mb.MemorySlots = ParseInt(parameters["Počet slotů RAM"]);
-        if (parameters.ContainsKey("Maximální frekvence")) mb.MaxMemorySpeed = ParseInt(parameters["Maximální frekvence"]);
-        if (parameters.ContainsKey("Maximální frekvence paměti")) mb.MaxMemorySpeed = ParseInt(parameters["Maximální frekvence paměti"]);
-        if (parameters.ContainsKey("Maximální kapacita")) mb.MaxMemoryCapacity = ParseInt(parameters["Maximální kapacita"]);
-        if (parameters.ContainsKey("Maximální velikost paměti")) mb.MaxMemoryCapacity = ParseInt(parameters["Maximální velikost paměti"]);
+        if (parameters.ContainsKey("Počet slotů")) mb.MemorySlots = Utilities.ParseInt(parameters["Počet slotů"]);
+        if (parameters.ContainsKey("Počet slotů RAM")) mb.MemorySlots = Utilities.ParseInt(parameters["Počet slotů RAM"]);
+        if (parameters.ContainsKey("Maximální frekvence")) mb.MaxMemorySpeed = Utilities.ParseInt(parameters["Maximální frekvence"]);
+        if (parameters.ContainsKey("Maximální frekvence paměti")) mb.MaxMemorySpeed = Utilities.ParseInt(parameters["Maximální frekvence paměti"]);
+        if (parameters.ContainsKey("Maximální kapacita")) mb.MaxMemoryCapacity = Utilities.ParseInt(parameters["Maximální kapacita"]);
+        if (parameters.ContainsKey("Maximální velikost paměti")) mb.MaxMemoryCapacity = Utilities.ParseInt(parameters["Maximální velikost paměti"]);
         if (parameters.ContainsKey("Verze PCI Express")) mb.PCIeVersion = parameters["Verze PCI Express"];
 
         Console.WriteLine($"[ParseMotherboard] Socket: {mb.Socket}, Chipset: {mb.Chipset}, Memory: {mb.MemoryType}");
         return mb;
     }
 
+    /// <summary>
+    /// Parsuje parametry operační paměti z Dictionary do objektu RAM
+    /// </summary>
     public RAM ParseRAM(Dictionary<string, string> parameters, string name = "")
     {
         var ram = new RAM { Name = name, Parameters = parameters };
 
         if (parameters.ContainsKey("Typ paměti")) ram.MemoryType = parameters["Typ paměti"];
-        if (parameters.ContainsKey("Frekvence")) ram.Speed = ParseInt(parameters["Frekvence"]);
-        if (parameters.ContainsKey("Frekvence paměti")) ram.Speed = ParseInt(parameters["Frekvence paměti"]);
-        if (parameters.ContainsKey("Kapacita")) ram.Capacity = ParseInt(parameters["Kapacita"]);
-        if (parameters.ContainsKey("Velikost operační paměti RAM")) ram.Capacity = ParseInt(parameters["Velikost operační paměti RAM"]);
-        if (parameters.ContainsKey("Počet modulů")) ram.Modules = ParseInt(parameters["Počet modulů"]);
-        if (parameters.ContainsKey("Počet modulů v balení")) ram.Modules = ParseInt(parameters["Počet modulů v balení"]);
-        if (parameters.ContainsKey("Napětí")) ram.Voltage = ParseInt(parameters["Napětí"]);
+        if (parameters.ContainsKey("Frekvence")) ram.Speed = Utilities.ParseInt(parameters["Frekvence"]);
+        if (parameters.ContainsKey("Frekvence paměti")) ram.Speed = Utilities.ParseInt(parameters["Frekvence paměti"]);
+        if (parameters.ContainsKey("Kapacita")) ram.Capacity = Utilities.ParseInt(parameters["Kapacita"]);
+        if (parameters.ContainsKey("Velikost operační paměti RAM")) ram.Capacity = Utilities.ParseInt(parameters["Velikost operační paměti RAM"]);
+        if (parameters.ContainsKey("Počet modulů")) ram.Modules = Utilities.ParseInt(parameters["Počet modulů"]);
+        if (parameters.ContainsKey("Počet modulů v balení")) ram.Modules = Utilities.ParseInt(parameters["Počet modulů v balení"]);
+        if (parameters.ContainsKey("Napětí")) ram.Voltage = Utilities.ParseInt(parameters["Napětí"]);
 
         Console.WriteLine($"[ParseRAM] Type: {ram.MemoryType}, Speed: {ram.Speed}MHz, Capacity: {ram.Capacity}GB, Modules: {ram.Modules}");
         return ram;
     }
 
+    /// <summary>
+    /// Parsuje parametry grafické karty z Dictionary do objektu GPU
+    /// </summary>
     public GPU ParseGPU(Dictionary<string, string> parameters, string name = "")
     {
         var gpu = new GPU { Name = name, Parameters = parameters };
 
         // Nejdřív načteme skutečné TDP
-        if (parameters.ContainsKey("Spotřeba")) gpu.TDP = ParseInt(parameters["Spotřeba"]);
-        if (parameters.ContainsKey("TDP")) gpu.TDP = ParseInt(parameters["TDP"]);
-        if (parameters.ContainsKey("Příkon grafické karty")) gpu.TDP = ParseInt(parameters["Příkon grafické karty"]);
+        if (parameters.ContainsKey("Spotřeba")) gpu.TDP = Utilities.ParseInt(parameters["Spotřeba"]);
+        if (parameters.ContainsKey("TDP")) gpu.TDP = Utilities.ParseInt(parameters["TDP"]);
+        if (parameters.ContainsKey("Příkon grafické karty")) gpu.TDP = Utilities.ParseInt(parameters["Příkon grafické karty"]);
 
         if (parameters.ContainsKey("Verze PCI Express")) gpu.PCIeVersion = parameters["Verze PCI Express"];
-        if (parameters.ContainsKey("Délka")) gpu.Length = ParseInt(parameters["Délka"]);
-        if (parameters.ContainsKey("Délka grafické karty")) gpu.Length = ParseInt(parameters["Délka grafické karty"]);
+        if (parameters.ContainsKey("Délka")) gpu.Length = Utilities.ParseInt(parameters["Délka"]);
+        if (parameters.ContainsKey("Délka grafické karty")) gpu.Length = Utilities.ParseInt(parameters["Délka grafické karty"]);
 
         // Doporučený výkon zdroje je důležitější - zahrnuje celý systém
         if (parameters.ContainsKey("Doporučený výkon zdroje"))
         {
-            gpu.PowerConsumption = ParseInt(parameters["Doporučený výkon zdroje"]);
+            gpu.PowerConsumption = Utilities.ParseInt(parameters["Doporučený výkon zdroje"]);
         }
         else
         {
@@ -569,48 +606,41 @@ public class ComponentService
         return gpu;
     }
 
+    /// <summary>
+    /// Parsuje parametry zdroje z Dictionary do objektu PSU
+    /// </summary>
     public PSU ParsePSU(Dictionary<string, string> parameters, string name = "")
     {
         var psu = new PSU { Name = name, Parameters = parameters };
 
-        if (parameters.ContainsKey("Výkon")) psu.Wattage = ParseInt(parameters["Výkon"]);
-        if (parameters.ContainsKey("Výkon zdroje")) psu.Wattage = ParseInt(parameters["Výkon zdroje"]);
+        if (parameters.ContainsKey("Výkon")) psu.Wattage = Utilities.ParseInt(parameters["Výkon"]);
+        if (parameters.ContainsKey("Výkon zdroje")) psu.Wattage = Utilities.ParseInt(parameters["Výkon zdroje"]);
         if (parameters.ContainsKey("Účinnost")) psu.Efficiency = parameters["Účinnost"];
         if (parameters.ContainsKey("Certifikace")) psu.Efficiency = parameters["Certifikace"];
         if (parameters.ContainsKey("Form factor")) psu.FormFactor = parameters["Form factor"];
         if (parameters.ContainsKey("Provedení")) psu.FormFactor = parameters["Provedení"];
-        if (parameters.ContainsKey("PCIe 6-pin konektory")) psu.PCIe6PinConnectors = ParseInt(parameters["PCIe 6-pin konektory"]);
-        if (parameters.ContainsKey("PCIe 8-pin konektory")) psu.PCIe8PinConnectors = ParseInt(parameters["PCIe 8-pin konektory"]);
+        if (parameters.ContainsKey("PCIe 6-pin konektory")) psu.PCIe6PinConnectors = Utilities.ParseInt(parameters["PCIe 6-pin konektory"]);
+        if (parameters.ContainsKey("PCIe 8-pin konektory")) psu.PCIe8PinConnectors = Utilities.ParseInt(parameters["PCIe 8-pin konektory"]);
 
         Console.WriteLine($"[ParsePSU] Wattage: {psu.Wattage}W, Efficiency: {psu.Efficiency}");
         return psu;
     }
 
+    /// <summary>
+    /// Parsuje parametry úložiště z Dictionary do objektu Storage
+    /// </summary>
     public Storage ParseStorage(Dictionary<string, string> parameters, string name = "")
     {
         var storage = new Storage { Name = name, Parameters = parameters };
 
         if (parameters.ContainsKey("Typ")) storage.Type = parameters["Typ"];
         if (parameters.ContainsKey("Typ disku")) storage.Type = parameters["Typ disku"];
-        if (parameters.ContainsKey("Kapacita")) storage.Capacity = ParseInt(parameters["Kapacita"]);
-        if (parameters.ContainsKey("Celková kapacita")) storage.Capacity = ParseInt(parameters["Celková kapacita"]);
+        if (parameters.ContainsKey("Kapacita")) storage.Capacity = Utilities.ParseInt(parameters["Kapacita"]);
+        if (parameters.ContainsKey("Celková kapacita")) storage.Capacity = Utilities.ParseInt(parameters["Celková kapacita"]);
         if (parameters.ContainsKey("Rozhraní")) storage.Interface = parameters["Rozhraní"];
         if (parameters.ContainsKey("Připojení")) storage.Interface = parameters["Připojení"];
 
         Console.WriteLine($"[ParseStorage] Type: {storage.Type}, Capacity: {storage.Capacity}GB, Interface: {storage.Interface}");
         return storage;
-    }
-
-    // Pomocná metoda pro parsování čísel
-    private int ParseInt(string value)
-    {
-        if (string.IsNullOrEmpty(value)) return 0;
-
-        // Dekódování HTML entit a odstranění whitespace
-        value = System.Net.WebUtility.HtmlDecode(value);
-
-        // Odstraní jednotky a parsuje číslo (zachová pouze číslice)
-        string cleaned = new string(value.Where(c => char.IsDigit(c)).ToArray());
-        return int.TryParse(cleaned, out int result) ? result : 0;
     }
 }

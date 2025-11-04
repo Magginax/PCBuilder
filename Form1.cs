@@ -1,8 +1,11 @@
 namespace PCBuilder;
 
+/// <summary>
+/// Hlavní formulář aplikace PC Builder
+/// </summary>
 public partial class Form1 : Form
 {
-    private ComponentService ai;
+    private readonly ComponentService _componentService;
 
     // Uložené komponenty
     private CPU? cpu = null;
@@ -15,12 +18,44 @@ public partial class Form1 : Form
     public Form1()
     {
         InitializeComponent();
-        ai = new ComponentService();
+        _componentService = new ComponentService();
     }
 
+    /// <summary>
+    /// Wrapper pro async obsluhu kliknutí - volá se z event handleru
+    /// </summary>
     public async void button1_Click(object sender, EventArgs e)
     {
-        string url = textBox1.Text; // URL z textboxu
+        await Button1_ClickAsync(sender, e);
+    }
+
+    /// <summary>
+    /// Async obsluha kliknutí na tlačítko "Načíst komponentu"
+    /// </summary>
+    private async Task Button1_ClickAsync(object sender, EventArgs e)
+    {
+        string url = textBox1.Text?.Trim() ?? string.Empty;
+
+        // Validace URL
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            MessageBox.Show("Prosím zadejte URL adresu komponenty!", "Chyba", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (!Utilities.IsValidUrl(url))
+        {
+            MessageBox.Show("Zadaná URL adresa není platná!\n\nPříklad správné URL:\nhttps://www.alza.cz/intel-core-i7-13700k-d7219031.htm",
+                "Neplatná URL", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        if (!Utilities.IsSupportedShop(url))
+        {
+            MessageBox.Show("Tato URL není z podporovaného e-shopu!\n\nAktuálně podporované e-shopy:\n• alza.cz",
+                "Nepodporovaný e-shop", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
 
         // Zkontrolujeme, zda je vybrán typ komponenty
         string componentType = GetSelectedComponentType();
@@ -39,7 +74,7 @@ public partial class Form1 : Form
             Console.WriteLine($"URL: {url}");
 
             // Získáme parametry i debug informace pomocí Selenium
-            var (parameters, debugInfo) = await ai.GetParametersFromUrlWithSelenium(url);
+            var (parameters, debugInfo) = await _componentService.GetParametersFromUrlWithSelenium(url);
 
             // Vypíšeme debug informace do konzole
             Console.WriteLine(debugInfo);
@@ -73,6 +108,10 @@ public partial class Form1 : Form
         }
     }
 
+    /// <summary>
+    /// Zjistí vybraný typ komponenty z radio buttonů
+    /// </summary>
+    /// <returns>Název vybraného typu komponenty nebo prázdný řetězec</returns>
     private string GetSelectedComponentType()
     {
         if (radioButton1.Checked) return "Základní deska";
@@ -86,6 +125,12 @@ public partial class Form1 : Form
         return "";
     }
 
+    /// <summary>
+    /// Uloží načtenou komponentu do příslušné proměnné podle typu
+    /// </summary>
+    /// <param name="componentType">Typ komponenty</param>
+    /// <param name="parameters">Dictionary s parametry komponenty</param>
+    /// <param name="url">URL adresa produktu</param>
     private void SaveComponent(string componentType, Dictionary<string, string> parameters, string url)
     {
         // Získáme název produktu z URL nebo parametrů
@@ -104,7 +149,7 @@ public partial class Form1 : Form
                     if (result == DialogResult.No)
                         return;
                 }
-                cpu = ai.ParseCPU(parameters, productName);
+                cpu = _componentService.ParseCPU(parameters, productName);
                 break;
 
             case "Základní deska":
@@ -118,7 +163,7 @@ public partial class Form1 : Form
                     if (result == DialogResult.No)
                         return;
                 }
-                motherboard = ai.ParseMotherboard(parameters, productName);
+                motherboard = _componentService.ParseMotherboard(parameters, productName);
                 break;
 
             case "Operační paměť":
@@ -140,7 +185,7 @@ public partial class Form1 : Form
                     }
                     // DialogResult.No znamená přidat další
                 }
-                rams.Add(ai.ParseRAM(parameters, productName));
+                rams.Add(_componentService.ParseRAM(parameters, productName));
                 Console.WriteLine($"Celkem RAM: {rams.Count}");
                 break;
 
@@ -163,7 +208,7 @@ public partial class Form1 : Form
                     }
                     // DialogResult.No znamená přidat další
                 }
-                gpus.Add(ai.ParseGPU(parameters, productName));
+                gpus.Add(_componentService.ParseGPU(parameters, productName));
                 Console.WriteLine($"Celkem GPU: {gpus.Count}");
                 break;
 
@@ -178,7 +223,7 @@ public partial class Form1 : Form
                     if (result == DialogResult.No)
                         return;
                 }
-                psu = ai.ParsePSU(parameters, productName);
+                psu = _componentService.ParsePSU(parameters, productName);
                 break;
 
             case "Uložiště":
@@ -200,12 +245,15 @@ public partial class Form1 : Form
                     }
                     // DialogResult.No znamená přidat další
                 }
-                storages.Add(ai.ParseStorage(parameters, productName));
+                storages.Add(_componentService.ParseStorage(parameters, productName));
                 Console.WriteLine($"Celkem úložišť: {storages.Count}");
                 break;
         }
     }
 
+    /// <summary>
+    /// Aktualizuje zobrazení uložených komponent v UI
+    /// </summary>
     private void UpdateComponentsDisplay()
     {
         // Vyprázdníme tableLayoutPanel
@@ -244,6 +292,13 @@ public partial class Form1 : Form
         tableLayoutPanel1.RowCount = row;
     }
 
+    /// <summary>
+    /// Přidá komponentu s jejími parametry do tableLayoutPanel
+    /// </summary>
+    /// <param name="type">Typ komponenty (např. "CPU", "GPU")</param>
+    /// <param name="name">Název komponenty</param>
+    /// <param name="parameters">Dictionary s parametry</param>
+    /// <param name="row">Číslo řádku v tabulce (předáváno referencí)</param>
     private void AddComponentWithParameters(string type, string name, Dictionary<string, string> parameters, ref int row)
     {
         // Přidáme hlavičku komponenty
@@ -295,9 +350,12 @@ public partial class Form1 : Form
         }
     }
 
+    /// <summary>
+    /// Obsluha kliknutí na tlačítko "Zkontrolovat kompatibilitu"
+    /// </summary>
     public void CheckCompatibilityButton_Click(object sender, EventArgs e)
     {
-        var result = ai.CheckCompatibility(cpu, motherboard, rams, gpus, psu);
+        var result = _componentService.CheckCompatibility(cpu, motherboard, rams, gpus, psu);
 
         string message = result.Summary + "\n\n";
 
@@ -330,6 +388,9 @@ public partial class Form1 : Form
             result.IsCompatible ? MessageBoxIcon.Information : MessageBoxIcon.Error);
     }
 
+    /// <summary>
+    /// Obsluha načtení formuláře - inicializuje úvodní text
+    /// </summary>
     private void Form1_Load(object sender, EventArgs e)
     {
         label3.Text =
