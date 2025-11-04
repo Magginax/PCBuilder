@@ -25,14 +25,14 @@ PC Builder je desktopová aplikace pro kontrolu kompatibility PC komponent vytvo
 
 ## Požadavky
 
-- .NET 6.0 nebo vyšší
+- .NET 9.0 nebo vyšší
 - Windows Forms
 - Chrome browser (pro Selenium WebDriver)
 
 ### NuGet balíčky
 
 ```xml
-<PackageReference Include="HtmlAgilityPack" Version="1.11.71" />
+<PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
 <PackageReference Include="Selenium.WebDriver" Version="4.27.0" />
 <PackageReference Include="Selenium.WebDriver.ChromeDriver" Version="131.0.6778.8700" />
 ```
@@ -81,7 +81,7 @@ Aplikace používá inteligentní systém pro výpočet požadovaného výkonu z
 
 ### Konstanty pro výpočet
 
-Všechny hodnoty lze snadno upravit v `AI.cs`:
+Všechny hodnoty lze snadno upravit v `ComponentService.cs`:
 
 ```csharp
 private const int ADDITIONAL_GPU_POWER_RESERVE = 50;      // Rezerva na další GPU (W)
@@ -94,12 +94,12 @@ private const int PAGE_LOAD_DELAY_MS = 3000;              // Čekání na načte
 
 ```
 PCBuilder/
-├── AI.cs                    # Logika pro načítání a parsování dat, kontrola kompatibility
-├── PCComponent.cs           # Definice tříd pro komponenty (CPU, GPU, RAM, atd.)
-├── Form1.cs                 # Hlavní formulář aplikace
-├── Form1.Designer.cs        # Vygenerovaný kód pro UI
-├── Program.cs               # Entry point aplikace
-└── Utilities.cs             # Pomocné funkce
+├── AI.cs (ComponentService)  # Logika pro načítání a parsování dat, kontrola kompatibility
+├── PCComponent.cs            # Definice tříd pro komponenty (CPU, GPU, RAM, atd.)
+├── Form1.cs                  # Hlavní formulář aplikace
+├── Form1.Designer.cs         # Vygenerovaný kód pro UI
+├── Program.cs                # Entry point aplikace
+└── Utilities.cs              # Pomocné funkce
 ```
 
 ## Kontroly kompatibility
@@ -180,9 +180,9 @@ Jakub
 ### Přidání nového typu komponenty
 
 1. Vytvořte novou třídu v `PCComponent.cs` děděním z `PCComponent`
-2. Přidejte parsing metodu do `AI.cs` (např. `ParseCooler`)
+2. Přidejte parsing metodu do `ComponentService.cs` (např. `ParseCooler`)
 3. Přidejte případ do `SaveComponent` v `Form1.cs`
-4. Přidejte kontroly do `CheckCompatibility` v `AI.cs`
+4. Přidejte kontroly do `CheckCompatibility` v `ComponentService.cs`
 5. Přidejte radio button do formuláře
 
 ### Úprava parsing logiky
